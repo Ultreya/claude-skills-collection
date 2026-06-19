@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Where I Stood — Piano Falling Notes</title>
+<style>
+  :root{
+    --bg:#1e2127; --panel:#262a31; --line:#3a3f48;
+    --blue:#5b9bd5; --blue-d:#3f6f9e;
+    --orange:#ed7d31; --orange-d:#b25a1c;
+    --text:#e8eaed; --muted:#9aa1ab; --accent:#4caf82;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden;-webkit-tap-highlight-color:transparent}
+  #app{display:flex;flex-direction:column;height:100%}
+
+  header{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel);
+    border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;white-space:nowrap}
+  header .sub{font-size:12px;color:var(--muted)}
+  .spacer{flex:1}
+  .section-tag{font-size:13px;font-weight:600;color:var(--accent);
+    background:rgba(76,175,130,.12);padding:3px 10px;border-radius:20px;white-space:nowrap}
+
+  .controls{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);
+    border-top:1px solid var(--line);flex-wrap:wrap}
+  button{background:#323843;color:var(--text);border:1px solid var(--line);border-radius:8px;
+    padding:8px 14px;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:6px}
+  button:hover{background:#3a4150}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06281c;font-weight:700}
+  button.primary:hover{filter:brightness(1.08)}
+  button.toggle.on{background:var(--blue);border-color:var(--blue);color:#06223b}
+  label.ctl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  input[type=range]{accent-color:var(--accent)}
+
+  #seekwrap{flex:1;min-width:140px;display:flex;align-items:center;gap:8px}
+  #seek{flex:1}
+  #time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:78px;text-align:right}
+
+  #lyric{padding:6px 14px;background:var(--panel);border-top:1px solid var(--line);
+    font-size:13px;color:var(--muted);min-height:30px;line-height:1.4}
+  #lyric b{color:var(--text)}
+
+  #stage{flex:1;position:relative;min-height:0}
+  canvas{display:block;width:100%;height:100%}
+
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(20,22,27,.82);backdrop-filter:blur(2px);text-align:center;padding:20px;z-index:5}
+  #overlay .card{max-width:460px}
+  #overlay h2{margin:.2em 0;font-size:22px}
+  #overlay p{color:var(--muted);font-size:14px;line-height:1.5}
+  .legend{display:inline-flex;gap:16px;margin:12px 0;font-size:13px;color:var(--text)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .chip{width:14px;height:14px;border-radius:3px;display:inline-block}
+  .big{font-size:17px;padding:12px 26px}
+  @media (max-width:560px){ header h1{font-size:14px} .sub{display:none} }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">Where I Stood</h1>
+    <span class="sub" id="subtitle">Missy Higgins · A major · ♩=72</span>
+    <span class="spacer"></span>
+    <span class="section-tag" id="sectionTag">—</span>
+  </header>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay">
+      <div class="card">
+        <h2>🎹 Where I Stood</h2>
+        <p>A falling-notes guide that shows you which piano keys to play, just like the
+           Synthesia videos. Notes drop onto the keyboard — play each key when a note reaches it.</p>
+        <div class="legend">
+          <span><i class="chip" style="background:var(--blue)"></i> Melody (right hand)</span>
+          <span><i class="chip" style="background:var(--orange)"></i> Chords (left hand)</span>
+        </div>
+        <p style="font-size:12.5px">Tip: tap the keys to hear them. Turn on <b>Wait for me</b> to
+           make the song pause until you play the right melody note.</p>
+        <button class="primary big" id="startBtn">▶ Start</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lyric">—</div>
+
+  <div class="controls">
+    <button class="primary" id="playBtn">▶ Play</button>
+    <button id="restartBtn">⟲ Restart</button>
+    <div id="seekwrap">
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <span id="time">0:00 / 0:00</span>
+    </div>
+    <label class="ctl">Speed
+      <input type="range" id="tempo" min="40" max="120" value="72" step="1">
+      <span id="tempoVal" style="min-width:46px">72 bpm</span>
+    </label>
+    <button class="toggle" id="labelsBtn">Note names</button>
+    <button class="toggle" id="waitBtn">Wait for me</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   SONG DATA — "Where I Stood" by Missy Higgins
+   ----------------------------------------------------------------------------
+   This file is meant to be EDITED. If a note sounds wrong, just change it here
+   and refresh the page. You don't need to touch app.js.
+
+   How it works:
+     - The song is split into SECTIONS (Verse, Chorus, etc).
+     - Each section has two independent "streams":
+         melody : the right-hand tune you sing  (shown as BLUE falling notes)
+         chords : the left-hand accompaniment    (shown as ORANGE falling notes)
+     - Each stream is a list of [thing, beats] pairs played one after another:
+         ['D4', 1]      = play the note D4 for 1 beat
+         ['F#4', 0.5]   = play F#4 for half a beat (an eighth note)
+         ['r', 2]       = rest (silence) for 2 beats
+         ['Bm', 4]      = play the Bm chord for 4 beats (chords stream only)
+     - Note names: letter + optional # + octave.  Middle C = C4.
+       Sharps available: C#, D#, F#, G#, A#.  (This song uses F#, C#, G#.)
+
+   Tempo: 72 BPM, 4 beats per bar. Key of A major.
+
+   ⚠ Accuracy note: the melody was transcribed by reading a faint scanned PDF,
+   so treat it as a close approximation and tweak to taste. The CHORD names are
+   taken directly from the printed chord chart and are accurate.
+   ============================================================================ */
+
+const SONG = {
+  title: "Where I Stood",
+  composer: "Missy Higgins",
+  bpm: 72,
+  beatsPerBar: 4,
+  keyName: "A major",
+
+  // Chord shapes used for the falling orange blocks (left hand, low register).
+  chordVoicings: {
+    'A':    ['A2', 'C#3', 'E3'],
+    'Bm':   ['B2', 'D3',  'F#3'],
+    'E':    ['E2', 'G#2', 'B2'],
+    'D':    ['D3', 'F#3', 'A3'],
+    'F#m':  ['F#2','A2',  'C#3'],
+    'F#m7': ['F#2','A2',  'C#3', 'E3'],
+    'Bm7':  ['B2', 'D3',  'F#3', 'A3'],
+    'A2':   ['A2', 'B2',  'E3'],
+    'D2':   ['D3', 'E3',  'A3'],
+    'Esus': ['E2', 'A2',  'B2'],
+  },
+
+  sections: [
+
+    // ---------------------------------------------------------------- VERSE 1
+    {
+      name: "Verse 1",
+      lyric: "I don't know what I've done, or if I like what I've begun, " +
+             "but something told me to run, and honey you know me it's all or none.",
+      melody: [
+        // "I don't know what I've done"
+        ['r',.5],['D4',.5],['D4',.5],['E4',.5], ['D4',1],['C#4',.5],['D4',1.5], ['r',3],
+        // "or if I like what I've begun"
+        ['r',.5],['D4',.5],['E4',.5],['F#4',.5], ['E4',1],['D4',.5],['C#4',.5],['D4',1], ['E4',1.5],['r',1.5],
+        // "but something told me to run"
+        ['r',.5],['D4',.5],['E4',.5],['D4',.5], ['C#4',.5],['D4',.5],['E4',1], ['D4',1],['r',3],
+        // "and honey you know me it's all or none"
+        ['r',.5],['C#4',.5],['D4',.5],['E4',.5], ['F#4',.5],['E4',.5],['D4',.5],['C#4',.5], ['D4',2],['r',2],
+      ],
+      chords: [
+        ['Bm',4], ['A',4], ['E',4], ['Bm',4],
+        ['A',4],  ['E',4], ['A',4], ['E',4],
+      ],
+    },
+
+    // ---------------------------------------------------------------- VERSE 2
+    {
+      name: "Verse 2",
+      lyric: "There were sounds in my head, little voices whispering, " +
+             "that I should go and this should end, oh and I found myself listening.",
+      melody: [
+        // "There were sounds in my head"
+        ['D4',.5],['D4',.5],['E4',1], ['D4',.5],['E4',.5],['F#4',1], ['r',4],
+        // "a little voice is whispering"
+        ['r',.5],['E4',.5],['F#4',.5],['E4',.5], ['D4',.5],['E4',.5],['D4',.5],['C#4',.5], ['D4',1.5],['r',2.5],
+        // "that I should go and this should end"
+        ['D4',.5],['E4',.5],['F#4',.5],['E4',.5], ['D4',.5],['E4',.5],['D4',1], ['r',4],
+        // "oh, and I found myself listening"
+        ['r',.5],['F#4',.5],['E4',.5],['F#4',.5], ['G#4',.5],['F#4',.5],['E4',.5],['D4',.5],
+        ['E4',1],['D4',.5],['C#4',.5],['D4',1], ['r',1],
+      ],
+      chords: [
+        ['Bm',4], ['A',4], ['E',4], ['Bm',2],['A',1],['A2',1],
+        ['E',2],['Esus',1],['E',1], ['D',4], ['A',4], ['E',2],['Esus',1],['E',1],
+      ],
+    },
+
+    // ----------------------------------------------------------------- CHORUS
+    {
+      name: "Chorus",
+      lyric: "'Cause I don't know who I am, who I am without you, all I know is that I should. " +
+             "And I don't know if I could stand another hand upon you, all I know is that I should. " +
+             "'Cause she will love you more than I could, she who dares to stand where I stood.",
+      melody: [
+        // "Cos I don't know who I am"
+        ['A4',.5],['A4',.5],['F#4',.5],['A4',.5], ['B4',.5],['A4',.5],['F#4',1], ['r',4],
+        // "who I am without you"
+        ['r',.5],['F#4',.5],['A4',.5],['B4',.5], ['A4',.5],['F#4',.5],['E4',1], ['r',4],
+        // "all I know is that I should"
+        ['r',.5],['E4',.5],['F#4',.5],['A4',.5], ['F#4',.5],['E4',.5],['D4',1], ['r',4],
+        // "And I don't know if I could stand"
+        ['A4',.5],['A4',.5],['F#4',.5],['A4',.5], ['B4',.5],['A4',.5],['F#4',1], ['r',4],
+        // "another hand upon you ... all I know is that I should"
+        ['r',.5],['F#4',.5],['A4',.5],['B4',.5], ['A4',.5],['F#4',.5],['E4',1], ['r',4],
+        // "Cos she will love you more than I could"
+        ['F#4',.5],['F#4',.5],['A4',.5],['B4',.5], ['A4',.5],['F#4',.5],['E4',.5],['F#4',.5], ['E4',1],['r',3],
+        // "she who dares to stand where I stood"
+        ['D4',.5],['E4',.5],['F#4',.5],['A4',.5], ['F#4',.5],['E4',.5],['D4',.5],['C#4',.5], ['D4',2],['r',2],
+      ],
+      chords: [
+        ['D',4], ['A',4], ['E',2],['Esus',1],['E',1],
+        ['D',4], ['F#m7',4], ['E',4],
+        ['D',4], ['A',4], ['E',2],['Esus',2],
+        ['Bm7',4], ['A',2],['A2',2], ['F#m',2],['Esus',2],
+        ['D',4], ['A',4],
+      ],
+    },
+
+    // ------------------------------------------------------------ CODA / OUTRO
+    {
+      name: "Coda",
+      lyric: "...where I stood, oh, she who dares to stand where I stood.",
+      melody: [
+        // "where I stood, oh"
+        ['F#4',.5],['E4',.5],['D4',1], ['r',.5],['E4',.5],['D4',1], ['r',4],
+        // "she who dares to stand where I stood"
+        ['r',.5],['D4',.5],['E4',.5],['F#4',.5], ['A4',.5],['F#4',.5],['E4',.5],['D4',.5],
+        ['C#4',.5],['D4',2.5],['r',1],
+      ],
+      chords: [
+        ['E',2],['F#m7',2], ['E',2],['D',2],
+        ['A',2],['A2',2], ['Esus',2],['A',2],
+      ],
+    },
+
+  ],
+};
+
+// expose for app.js
+if (typeof window !== 'undefined') window.SONG = SONG;
+
+</script>
+<script>
+(() => {
+'use strict';
+
+// ---------- music helpers ----------
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const NAME_TO_PC = {C:0,'C#':1,'Db':1,D:2,'D#':3,'Eb':3,E:4,F:5,'F#':6,'Gb':6,
+                    G:7,'G#':8,'Ab':8,A:9,'A#':10,'Bb':10,B:11};
+function nameToMidi(n){
+  const m = /^([A-G])([#b]?)(-?\d)$/.exec(n);
+  if(!m) return null;
+  const pc = NAME_TO_PC[m[1]+(m[2]||'')];
+  return pc + (parseInt(m[3],10)+1)*12;
+}
+function midiToName(m){ return NAMES[m%12] + (Math.floor(m/12)-1); }
+function isBlack(m){ return [1,3,6,8,10].includes(m%12); }
+function freq(m){ return 440*Math.pow(2,(m-69)/12); }
+
+// ---------- build timed note list from SONG ----------
+const SONG = window.SONG;
+const BEATS_PER_BAR = SONG.beatsPerBar;
+function buildNotes(){
+  const notes = [];
+  const sections = [];
+  let beat = 0;
+  for(const sec of SONG.sections){
+    sections.push({ name: sec.name, lyric: sec.lyric||'', startBeat: beat });
+    // melody stream
+    let t = beat;
+    for(const [name,dur] of sec.melody){
+      if(name!=='r'){
+        const midi = nameToMidi(name);
+        if(midi!=null) notes.push({midi, start:t, end:t+dur, hand:'R'});
+      }
+      t += dur;
+    }
+    const melEnd = t;
+    // chord stream
+    t = beat;
+    for(const [name,dur] of sec.chords){
+      if(name!=='r'){
+        const voic = SONG.chordVoicings[name];
+        if(voic) for(const vn of voic){
+          const midi = nameToMidi(vn);
+          if(midi!=null) notes.push({midi, start:t, end:t+dur, hand:'L', chord:name});
+        }
+      }
+      t += dur;
+    }
+    beat = Math.max(melEnd, t);
+  }
+  notes.sort((a,b)=>a.start-b.start);
+  notes.forEach(n=>n.triggered=false);
+  return { notes, sections, totalBeats: beat };
+}
+let { notes, sections, totalBeats } = buildNotes();
+
+// keyboard range
+const LOW = 36;   // C2
+const HIGH = 84;  // C6
+
+// ---------- audio ----------
+let actx=null, master=null;
+function initAudio(){
+  if(actx) return;
+  actx = new (window.AudioContext||window.webkitAudioContext)();
+  master = actx.createGain();
+  master.gain.value = 0.85;
+  const comp = actx.createDynamicsCompressor();
+  master.connect(comp); comp.connect(actx.destination);
+}
+function playTone(midi, when, durSec, gainScale=1){
+  if(!actx) return;
+  const f = freq(midi);
+  const o1 = actx.createOscillator(); o1.type='triangle'; o1.frequency.value=f;
+  const o2 = actx.createOscillator(); o2.type='sine'; o2.frequency.value=f*2;
+  const o3 = actx.createOscillator(); o3.type='sine'; o3.frequency.value=f; o3.detune.value=6;
+  const g = actx.createGain();
+  const lp = actx.createBiquadFilter(); lp.type='lowpass';
+  lp.frequency.value = Math.min(6000, f*6);
+  const peak = 0.32*gainScale;
+  const t = Math.max(when, actx.currentTime);
+  const rel = Math.min(0.9, durSec*0.5+0.25);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t+0.012);
+  g.gain.exponentialRampToValueAtTime(peak*0.5, t+0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+durSec+rel);
+  const g2 = actx.createGain(); g2.gain.value=0.35;
+  o1.connect(g); o3.connect(g); o2.connect(g2); g2.connect(g);
+  g.connect(lp); lp.connect(master);
+  [o1,o2,o3].forEach(o=>{ o.start(t); o.stop(t+durSec+rel+0.05); });
+}
+
+// ---------- canvas / layout ----------
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let W=0,H=0, DPR=1, keyboardTop=0, whiteW=0, whiteKeys=[], keyOfMidi={};
+function layout(){
+  DPR = Math.min(2, window.devicePixelRatio||1);
+  const rect = cv.getBoundingClientRect();
+  W = rect.width; H = rect.height;
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const kbH = Math.max(90, Math.min(150, H*0.26));
+  keyboardTop = H - kbH;
+  // count white keys in range
+  whiteKeys = [];
+  for(let m=LOW;m<=HIGH;m++) if(!isBlack(m)) whiteKeys.push(m);
+  whiteW = W / whiteKeys.length;
+  keyOfMidi = {};
+  let wi=0;
+  for(let m=LOW;m<=HIGH;m++){
+    if(!isBlack(m)){ keyOfMidi[m] = {x: wi*whiteW, w:whiteW, black:false}; wi++; }
+  }
+  // black keys positioned between whites
+  for(let m=LOW;m<=HIGH;m++){
+    if(isBlack(m)){
+      const leftWhite = keyOfMidi[m-1] || keyOfMidi[m-2];
+      const bw = whiteW*0.62;
+      const cx = (leftWhite? leftWhite.x+leftWhite.w : 0);
+      keyOfMidi[m] = {x: cx-bw/2, w:bw, black:true};
+    }
+  }
+}
+window.addEventListener('resize', layout);
+
+// ---------- transport ----------
+const LOOKAHEAD_BEATS = 7;   // how far ahead notes are visible
+let bpm = SONG.bpm;
+let position = 0;            // current playhead in beats
+let playing = false;
+let lastFrame = 0;
+let waitMode = false;
+let showLabels = false;
+let waitingFor = null;       // note we are paused on (wait mode)
+const activeKeys = new Set();// midi currently sounding (for highlight)
+const flashKeys = new Map(); // midi -> until time (manual presses)
+
+function beatsToSec(b){ return b*60/bpm; }
+function fmt(sec){ sec=Math.max(0,sec|0); return Math.floor(sec/60)+':' + String(sec%60).padStart(2,'0'); }
+
+function resetTriggers(){ notes.forEach(n=>n.triggered = n.end < position); }
+
+function currentSection(){
+  let cur = sections[0];
+  for(const s of sections) if(position+0.001 >= s.startBeat) cur = s;
+  return cur;
+}
+
+// find next melody note at/after a beat (for wait mode)
+function nextMelodyAfter(beat){
+  let best=null;
+  for(const n of notes){ if(n.hand==='R' && n.start >= beat-0.001){ if(!best||n.start<best.start) best=n; } }
+  return best;
+}
+
+// ---------- rendering ----------
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // background lanes for octaves
+  ctx.fillStyle = '#1a1d23';
+  ctx.fillRect(0,0,W,keyboardTop);
+  // vertical guide lines at C's
+  ctx.strokeStyle = '#272b32'; ctx.lineWidth=1;
+  for(let m=LOW;m<=HIGH;m++){
+    if(m%12===0 && keyOfMidi[m]){ const x=keyOfMidi[m].x; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,keyboardTop);ctx.stroke(); }
+  }
+  const pxPerBeat = keyboardTop / LOOKAHEAD_BEATS;
+
+  // falling notes
+  activeKeys.clear();
+  for(const n of notes){
+    if(n.end < position - 0.5) continue;
+    if(n.start > position + LOOKAHEAD_BEATS) continue;
+    const k = keyOfMidi[n.midi]; if(!k) continue;
+    // y of leading (bottom) edge reaches keyboardTop at n.start
+    const yBottom = keyboardTop - (n.start - position)*pxPerBeat;
+    const yTop    = keyboardTop - (n.end   - position)*pxPerBeat;
+    const h = Math.max(6, yBottom - yTop);
+    const pad = k.black? 2 : 2.5;
+    const x = k.x + pad, w = k.w - pad*2;
+    const isMel = n.hand==='R';
+    const grad = ctx.createLinearGradient(0,yTop,0,yBottom);
+    if(isMel){ grad.addColorStop(0,'#7fb4e6'); grad.addColorStop(1,'#4f88c2'); }
+    else     { grad.addColorStop(0,'#f4965a'); grad.addColorStop(1,'#d96e22'); }
+    roundRect(x, yTop, w, h, 4);
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = isMel? 'rgba(255,255,255,.35)':'rgba(255,255,255,.25)';
+    ctx.lineWidth=1; ctx.stroke();
+    // active if crossing the hit line
+    if(n.start <= position && n.end > position){ activeKeys.add(n.midi); }
+    // label
+    if(showLabels && h>16 && w>16){
+      ctx.fillStyle='rgba(0,0,0,.6)'; ctx.font='600 11px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(midiToName(n.midi), x+w/2, Math.min(yBottom-9, Math.max(yTop+9,(yTop+yBottom)/2)));
+    }
+  }
+
+  // hit line
+  ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,keyboardTop);ctx.lineTo(W,keyboardTop);ctx.stroke();
+
+  drawKeyboard();
+}
+
+function roundRect(x,y,w,h,r){
+  r=Math.min(r,w/2,h/2); ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+
+function keyColor(m){
+  const now = performance.now();
+  const flash = flashKeys.get(m) && flashKeys.get(m)>now;
+  if(activeKeys.has(m) || flash){
+    // determine hand color: is there an active melody note?
+    let mel=false, ch=false;
+    for(const n of notes){ if(n.midi===m && n.start<=position && n.end>position){ if(n.hand==='R')mel=true; else ch=true; } }
+    if(flash && !activeKeys.has(m)) return isBlack(m)?'#6f7681':'#cfd5dd';
+    if(mel) return '#5b9bd5';
+    if(ch)  return '#ed7d31';
+    return '#5b9bd5';
+  }
+  return null;
+}
+
+function drawKeyboard(){
+  const kbH = H - keyboardTop;
+  // white keys
+  for(const m of whiteKeys){
+    const k = keyOfMidi[m]; const c = keyColor(m);
+    ctx.fillStyle = c || '#f4f4f0';
+    ctx.fillRect(k.x, keyboardTop, k.w-1, kbH);
+    ctx.strokeStyle='#b9bcc2'; ctx.lineWidth=1;
+    ctx.strokeRect(k.x, keyboardTop, k.w-1, kbH);
+    if(m%12===0){ // label C's
+      ctx.fillStyle = c? 'rgba(0,0,0,.6)':'#9aa1ab'; ctx.font='10px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='bottom';
+      ctx.fillText(midiToName(m), k.x+k.w/2, H-3);
+    }
+  }
+  // black keys on top
+  for(let m=LOW;m<=HIGH;m++){
+    if(!isBlack(m)) continue;
+    const k = keyOfMidi[m]; const c = keyColor(m);
+    ctx.fillStyle = c || '#23262b';
+    ctx.fillRect(k.x, keyboardTop, k.w, kbH*0.62);
+    ctx.strokeStyle='#000'; ctx.lineWidth=1;
+    ctx.strokeRect(k.x, keyboardTop, k.w, kbH*0.62);
+  }
+}
+
+// ---------- main loop ----------
+function frame(ts){
+  const dt = lastFrame? (ts-lastFrame)/1000 : 0;
+  lastFrame = ts;
+
+  if(playing && !waitingFor){
+    position += dt * (bpm/60);
+    // trigger audio for notes whose start we just passed
+    for(const n of notes){
+      if(!n.triggered && n.start <= position && n.start > position - 0.5){
+        const durSec = Math.max(0.12, beatsToSec(n.end-n.start));
+        playTone(n.midi, actx?actx.currentTime:0, durSec, n.hand==='R'?1:0.7);
+        n.triggered = true;
+      } else if(n.start > position){ n.triggered = false; }
+    }
+    // wait mode: stop when the next melody note reaches the line
+    if(waitMode){
+      const nm = waitingFor || nextMelodyAfter(position-0.001);
+      if(nm && nm.start <= position){
+        position = nm.start;
+        waitingFor = nm;
+      }
+    }
+    if(position >= totalBeats){ position = totalBeats; pause(); }
+    syncUI();
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- UI wiring ----------
+const playBtn=document.getElementById('playBtn');
+const restartBtn=document.getElementById('restartBtn');
+const seek=document.getElementById('seek');
+const timeEl=document.getElementById('time');
+const tempo=document.getElementById('tempo');
+const tempoVal=document.getElementById('tempoVal');
+const labelsBtn=document.getElementById('labelsBtn');
+const waitBtn=document.getElementById('waitBtn');
+const sectionTag=document.getElementById('sectionTag');
+const lyricEl=document.getElementById('lyric');
+const overlay=document.getElementById('overlay');
+
+function syncUI(){
+  const totSec = beatsToSec(totalBeats);
+  const curSec = beatsToSec(position);
+  if(document.activeElement!==seek) seek.value = Math.round(position/totalBeats*1000)||0;
+  timeEl.textContent = fmt(curSec)+' / '+fmt(totSec);
+  const s = currentSection();
+  sectionTag.textContent = s.name;
+  lyricEl.innerHTML = s.lyric ? s.lyric : '—';
+}
+function play(){
+  initAudio(); if(actx.state==='suspended') actx.resume();
+  if(position>=totalBeats){ position=0; resetTriggers(); }
+  playing=true; playBtn.textContent='⏸ Pause';
+}
+function pause(){ playing=false; playBtn.textContent='▶ Play'; waitingFor=null; }
+function togglePlay(){ playing? pause():play(); }
+function restart(){ position=0; resetTriggers(); waitingFor=null; syncUI(); }
+
+playBtn.onclick=togglePlay;
+restartBtn.onclick=restart;
+document.getElementById('startBtn').onclick=()=>{ overlay.style.display='none'; play(); };
+seek.oninput=()=>{ position = (seek.value/1000)*totalBeats; resetTriggers(); waitingFor=null; syncUI(); };
+tempo.oninput=()=>{ bpm=+tempo.value; tempoVal.textContent=bpm+' bpm'; syncUI(); };
+labelsBtn.onclick=()=>{ showLabels=!showLabels; labelsBtn.classList.toggle('on',showLabels); };
+waitBtn.onclick=()=>{ waitMode=!waitMode; waitBtn.classList.toggle('on',waitMode); waitingFor=null; };
+
+// tap / click keys to play, and to satisfy wait mode
+function midiAtPoint(px,py){
+  if(py<keyboardTop) return null;
+  // black keys first (they sit on top)
+  for(let m=LOW;m<=HIGH;m++){ if(!isBlack(m))continue; const k=keyOfMidi[m];
+    if(px>=k.x&&px<=k.x+k.w && py<=keyboardTop+(H-keyboardTop)*0.62) return m; }
+  for(const m of whiteKeys){ const k=keyOfMidi[m]; if(px>=k.x&&px<k.x+k.w) return m; }
+  return null;
+}
+function pressMidi(m){
+  initAudio(); if(actx.state==='suspended') actx.resume();
+  playTone(m, actx.currentTime, 0.5, 1);
+  flashKeys.set(m, performance.now()+220);
+  // wait mode: advance if correct melody note
+  if(waitMode && waitingFor && m===waitingFor.midi){
+    position = waitingFor.end - 0.0001;
+    waitingFor=null;
+  }
+}
+function pointerHandler(e){
+  const rect = cv.getBoundingClientRect();
+  const pts = e.changedTouches? Array.from(e.changedTouches):[e];
+  for(const p of pts){ const m=midiAtPoint(p.clientX-rect.left, p.clientY-rect.top); if(m!=null) pressMidi(m); }
+}
+cv.addEventListener('mousedown', pointerHandler);
+cv.addEventListener('touchstart', e=>{ e.preventDefault(); pointerHandler(e); }, {passive:false});
+
+// computer keyboard: home row -> white keys around middle C, top row -> sharps
+const KEYMAP = {a:60,s:62,d:64,f:65,g:67,h:69,j:71,k:72,l:74,';':76,
+                w:61,e:63,t:66,y:68,u:70,o:73,p:75};
+window.addEventListener('keydown', e=>{
+  if(e.repeat) return;
+  if(e.key===' '){ e.preventDefault(); togglePlay(); return; }
+  const m = KEYMAP[e.key.toLowerCase()];
+  if(m!=null) pressMidi(m);
+});
+
+// ---------- go ----------
+layout();
+resetTriggers();
+syncUI();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
